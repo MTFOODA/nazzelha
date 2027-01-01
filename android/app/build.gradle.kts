@@ -45,7 +45,14 @@ android {
         versionName = flutter.versionName
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            // flutter run passes the connected device's architecture. Keep
+            // Flutter, Chaquopy, QuickJS and FFmpeg on that same ABI.
+            val targets = mapOf("android-arm64" to "arm64-v8a",
+                "android-arm" to "armeabi-v7a", "android-x64" to "x86_64")
+            val requested = providers.gradleProperty("target-platform").orNull
+                ?.split(",") ?: targets.keys
+            abiFilters.clear()
+            abiFilters.addAll(requested.map { targets.getValue(it) })
         }
     }
 
@@ -71,6 +78,7 @@ android {
         // disk so yt-dlp can spawn them for stream merging on Android.
         jniLibs {
             useLegacyPackaging = true
+            keepDebugSymbols += "**/libffmpeg.zip.so"
         }
     }
 }
@@ -115,11 +123,38 @@ chaquopy {
         }
     }
     // Share extraction, URL validation and playlist parsing with desktop.
-    sourceSets.getByName("main").srcDir("../../python_backend")
+    sourceSets.getByName("main").apply {
+        srcDir("../../python_backend")
+        // Exclude desktop/server tools, tests and Vercel's Linux binary.
+        include("android_backend.py", "android_javascript.py", "media_core.py")
+    }
 }
 
 flutter {
     source = "../.."
+}
+
+// Flutter can leave debug-only plugins in the shared Java registrant even
+// though Gradle correctly omits their dependencies from the release variant.
+// Compile a release-only copy, leaving the original intact for hot reload/tests.
+val flutterRegistrant = file("src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java")
+val releaseSource = layout.buildDirectory.dir("generated/releaseRegistrant")
+val releaseRegistrant = tasks.register<Copy>("prepareReleasePluginRegistrant") {
+    from(flutterRegistrant)
+    into(releaseSource.map { it.dir("io/flutter/plugins") })
+    filter { line: String ->
+        if (line.contains("new dev.flutter.plugins.integration_test.") ||
+            line.contains("new net.jonhanson.flutter_native_splash.")) "" else line
+    }
+}
+android.sourceSets.getByName("release").java.srcDir(releaseSource)
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(releaseRegistrant)
+}
+tasks.withType<JavaCompile>().configureEach {
+    if (name == "compileReleaseJavaWithJavac") {
+        exclude { it.file == flutterRegistrant }
+    }
 }
 
 dependencies {

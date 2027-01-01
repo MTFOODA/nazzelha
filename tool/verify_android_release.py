@@ -33,7 +33,7 @@ def check_elf(data, name, abi):
                 raise ValueError('Native library is not 16 KB aligned: ' + name)
 
 
-def verify(apk, sdk):
+def verify(apk, sdk, expected_abis=ABIS):
     suffix = '.exe' if os.name == 'nt' else ''
     versions = [p for p in (sdk / 'build-tools').iterdir() if (p / ('aapt2' + suffix)).is_file()]
     tools = max(versions, key=lambda p: tuple(int(n) for n in re.findall(r'\d+', p.name)))
@@ -55,7 +55,20 @@ def verify(apk, sdk):
     with zipfile.ZipFile(apk) as archive:
         if archive.testzip() is not None:
             raise ValueError('The APK contains a corrupt ZIP member.')
-        for abi in ABIS:
+        if not any(b'Lio/flutter/plugins/GeneratedPluginRegistrant;' in archive.read(n)
+                   for n in archive.namelist() if n.endswith('.dex')):
+            raise ValueError('Missing Flutter plugin registrant.')
+        with zipfile.ZipFile(io.BytesIO(archive.read('assets/chaquopy/app.imy'))) as app:
+            for module in ('media_core.py', 'android_backend.py', 'android_javascript.py'):
+                if module not in app.namelist():
+                    raise ValueError('Missing Android Python module: ' + module)
+            if 'bin/qjs' in app.namelist():
+                raise ValueError('Unexpected server binary in the Android app.')
+        actual_abis = {n.split('/')[1] for n in archive.namelist()
+                       if n.startswith('lib/') and n.endswith('.so')}
+        if actual_abis != expected_abis:
+            raise ValueError(f'Unexpected APK architectures: {actual_abis}, expected {expected_abis}')
+        for abi in expected_abis:
             names = [n for n in archive.namelist() if n.startswith('lib/' + abi + '/') and n.endswith('.so')]
             if not names:
                 raise ValueError('Missing ABI: ' + abi)
@@ -83,8 +96,8 @@ def verify(apk, sdk):
                     continue
                 check_elf(data, name, abi)
         from prepare_android_javascript import ARCHITECTURES, validate_elf
-        for abi, machine in ARCHITECTURES.items():
-            validate_elf(archive.read('lib/' + abi + '/libqjs.so'), machine)
+        for abi in expected_abis:
+            validate_elf(archive.read('lib/' + abi + '/libqjs.so'), ARCHITECTURES[abi])
         with zipfile.ZipFile(io.BytesIO(archive.read('assets/chaquopy/requirements-common.imy'))) as packages:
             scripts = [name for name in packages.namelist()
                        if name.startswith('yt_dlp_ejs/') and name.endswith('.js')]
@@ -94,7 +107,7 @@ def verify(apk, sdk):
                 bytes=apk.stat().st_size, sha256=hashlib.file_digest(apk.open('rb'), 'sha256').hexdigest(),
                 certificate_sha256=certificate, native_libraries=libraries,
                 packed_ffmpeg_libraries=ffmpeg_libraries, zip_alignment_16k=True,
-                youtube_javascript_abis=sorted(ARCHITECTURES), ejs_scripts_present=True)
+                youtube_javascript_abis=sorted(expected_abis), ejs_scripts_present=True)
 
 
 if __name__ == '__main__':
@@ -103,8 +116,9 @@ if __name__ == '__main__':
     parser.add_argument('--sdk', default=os.environ.get('ANDROID_SDK_ROOT') or os.environ.get('ANDROID_HOME') or str(Path(os.environ.get('LOCALAPPDATA', '')) / 'Android/sdk'))
     parser.add_argument('--expected-version')
     parser.add_argument('--expected-version-code', type=int)
+    parser.add_argument('--abi', choices=sorted(ABIS), help='Verify a single-architecture APK')
     args = parser.parse_args()
-    result = verify(Path(args.apk).resolve(), Path(args.sdk))
+    result = verify(Path(args.apk).resolve(), Path(args.sdk), {args.abi} if args.abi else ABIS)
     if args.expected_version and result['version'] != args.expected_version:
         raise ValueError('The APK version does not match the release source.')
     if args.expected_version_code is not None and result['version_code'] != args.expected_version_code:

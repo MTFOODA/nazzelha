@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'download_paths.dart';
+import 'facebook_reels.dart';
 import 'python_service.dart';
 import 'runtime_platform.dart';
 
@@ -46,6 +47,7 @@ class PlaylistController extends ChangeNotifier {
   int get completed => entries.where((e) => e['status'] == 'completed').length;
   bool get hasRemaining => entries
       .any((e) => e['status'] != 'completed' && e['unavailable'] != true);
+  String get platform => job?['platform']?.toString() ?? 'youtube';
   String get folder => job?['folder']?.toString() ?? '';
   bool get folderLocked =>
       running ||
@@ -105,6 +107,7 @@ class PlaylistController extends ChangeNotifier {
           !RuntimePlatform.isAndroid &&
           python.isInitialized) {
         for (final saved in _history) {
+          if (saved['platform'] == 'facebook') continue;
           final files = visibleEntries(saved)
               .map((e) => e['file']?.toString() ?? '')
               .where((p) => p.isNotEmpty)
@@ -183,10 +186,15 @@ class PlaylistController extends ChangeNotifier {
     _changed();
   }
 
-  Future<void> extract(String url) async {
+  Future<void> extract(String url, {FacebookReels? preview}) async {
     if (anyRunning || loading) return;
-    if (!DownloadPaths.isYoutubePlaylist(url)) {
-      error = 'Please enter a YouTube playlist URL containing list=.';
+    final page = FacebookReels.pageUrl(url);
+    final reels = preview ?? FacebookReels.fromLinks(url);
+    if (page == null &&
+        reels == null &&
+        !DownloadPaths.isYoutubePlaylist(url)) {
+      error =
+          'Enter a YouTube playlist, a Facebook page or individual reel links.';
       _changed();
       return;
     }
@@ -194,11 +202,14 @@ class PlaylistController extends ChangeNotifier {
     error = null;
     _changed();
     try {
-      final result = await python.getPlaylist(url.trim());
+      final result =
+          reels?.result(page) ?? await python.getPlaylist(page ?? url.trim());
       _selectionCleared = false;
       job = {
         'id': _newJobId(),
-        'url': url.trim(),
+        'url': page ?? url.trim(),
+        'platform': page != null || reels != null ? 'facebook' : 'youtube',
+        'partial': result['partial'] == true,
         'title': result['title'],
         'folder': DownloadPaths.sanitizeFilename(
             result['title']?.toString() ?? 'Playlist'),

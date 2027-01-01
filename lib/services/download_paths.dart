@@ -1,7 +1,7 @@
 import 'dart:io';
 
 /// Single shared source of truth for:
-///  * the four supported platforms,
+///  * platforms with dedicated download folders,
 ///  * URL validation against those platforms,
 ///  * the per-platform download subfolder under the existing Nazzelha root,
 ///  * output-filename sanitization / extension / traversal protection.
@@ -10,7 +10,7 @@ import 'dart:io';
 /// through this class so every download entry point produces the same
 /// `Nazzelha/<Platform>/<file>` layout.
 class DownloadPaths {
-  /// The four platforms supported by the app (order matches the main page).
+  /// Platforms with custom extraction settings.
   static const List<String> supportedPlatforms = [
     'youtube',
     'facebook',
@@ -42,10 +42,15 @@ class DownloadPaths {
 
   /// Validate that [url] looks usable.
   static bool isUsableUrl(String url) {
-    final uri = Uri.tryParse(url.trim());
+    final value = url.trim();
+    if (RegExp(r'[\s\\]').hasMatch(value)) return false;
+    final uri = Uri.tryParse(value);
     return uri != null &&
         (uri.scheme == 'https' || uri.scheme == 'http') &&
         uri.host.isNotEmpty &&
+        !uri.authority.contains('@') &&
+        uri.port > 0 &&
+        uri.port <= 65535 &&
         uri.userInfo.isEmpty;
   }
 
@@ -69,9 +74,8 @@ class DownloadPaths {
     return RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(id);
   }
 
-  /// Best-effort detection of the platform a URL belongs to, or null when it
-  /// cannot be determined. Used only to show a helpful cross-platform
-  /// validation hint; never to silently re-route a download.
+  static String platformFor(String url) => detectPlatform(url) ?? 'generic';
+
   static String? detectPlatform(String url) {
     for (final platform in supportedPlatforms) {
       if (urlMatchesPlatform(url, platform)) return platform;

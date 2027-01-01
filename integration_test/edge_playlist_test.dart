@@ -23,11 +23,12 @@ void main() {
     final controller = PlaylistController(python);
     await tester.runAsync(controller.load);
     await tester.pumpWidget(MultiProvider(providers: [
+      Provider<PythonService>.value(value: python),
       ChangeNotifierProvider.value(value: controller),
       ChangeNotifierProvider(create: (_) => LocaleProvider()),
     ], child: const MaterialApp(home: PlaylistScreen())));
     await tester.pumpAndSettle();
-    expect(find.text('YouTube playlist'), findsOneWidget);
+    expect(find.text('Playlists & Reels'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first,
         'https://youtube.com/playlist?list=PLPqyWmL4W9D0&si=VJuyQm3_tCJb2XDj');
     await tester.tap(find.text('Extract videos'));

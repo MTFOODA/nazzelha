@@ -7,6 +7,7 @@ import 'package:logger/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nazzelha/models/download_progress.dart';
 import 'package:nazzelha/services/download_paths.dart';
+import 'package:nazzelha/services/facebook_reels.dart';
 import 'package:nazzelha/services/playlist_controller.dart';
 import 'package:nazzelha/services/python_service.dart';
 import 'package:nazzelha/screens/playlist_screen.dart';
@@ -165,7 +166,7 @@ void main() {
             ],
             home: PlaylistScreen())));
     await tester.pumpAndSettle();
-    expect(find.text('بلاي ليست يوتيوب'), findsOneWidget);
+    expect(find.text('قوائم التشغيل والريلز'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.enterText(
         find.byKey(const ValueKey('playlist-folder')), 'دروسي');
@@ -184,6 +185,61 @@ void main() {
         isEmpty);
     expect(
         find.text('تم تفريغ الصفحة. الملفات والسجل محفوظان.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    c.dispose();
+  });
+
+  testWidgets(
+      'Facebook batch paginates by ten, removes across pages and downloads the remainder',
+      (tester) async {
+    final backend = PlaylistBackend();
+    final c = PlaylistController(backend);
+    await c.load();
+    expect(FacebookReels.pageUrl('https://m.facebook.com/show/reels/?ref=test'),
+        'https://www.facebook.com/show/reels/');
+    expect(FacebookReels.pageUrl('https://facebook.com.evil.test/show/reels/'),
+        isNull);
+    expect(FacebookReels.pageUrl('https://facebook.com/reel/123'), isNull);
+    final links =
+        List.generate(21, (i) => 'https://www.facebook.com/reel/${1000 + i}/');
+    await c.extract(
+        [...links, 'https://m.facebook.com/reel/1000?ref=share'].join('\n'));
+    expect(c.entries.length, 21);
+    expect(c.platform, 'facebook');
+    await tester.pumpWidget(MultiProvider(providers: [
+      ChangeNotifierProvider.value(value: c),
+      Provider<PythonService>.value(value: backend),
+      ChangeNotifierProvider(create: (_) => LocaleProvider()),
+    ], child: const MaterialApp(home: PlaylistScreen())));
+    await tester.pumpAndSettle();
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -450));
+    await tester.pumpAndSettle();
+    expect(find.text('Reel 1009', skipOffstage: false), findsOneWidget);
+    expect(find.text('Reel 1010'), findsNothing);
+    await tap(
+        find.byIcon(Icons.chevron_right_rounded, skipOffstage: false).first);
+    expect(find.text('Reel 1010'), findsOneWidget);
+    await tap(
+        find.byIcon(Icons.chevron_right_rounded, skipOffstage: false).first);
+    expect(find.text('Reel 1020'), findsOneWidget);
+    await tap(find.byKey(const ValueKey('remove-21:1020')));
+    expect(find.text('Page 2 of 2'), findsWidgets);
+    await tap(find.byKey(const ValueKey('remove-11:1010')));
+    await tap(
+        find.byKey(const ValueKey('playlist-download'), skipOffstage: false));
+    expect(backend.calls.length, 19);
+    expect(
+        backend.calls.any((e) => e.endsWith('/1010/') || e.endsWith('/1020/')),
+        isFalse);
+    expect(c.completed, 19);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     c.dispose();

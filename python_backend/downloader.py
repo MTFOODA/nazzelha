@@ -491,10 +491,7 @@ class VideoDownloader:
         plat = (platform or "").lower()
         if plat in ("tiktok", "vt.tiktok.com", "vm.tiktok.com"):
             return True
-        if url:
-            low = url.lower()
-            return any(host in low for host in _TIKTOK_HOSTS)
-        return False
+        return valid_url(url, 'tiktok')
 
     @staticmethod
     def _impersonation_available() -> bool:
@@ -850,7 +847,7 @@ class VideoDownloader:
             }]
 
         # Platform-specific configurations
-        if platform == "youtube" or platform == "youtu.be":
+        if platform in ("youtube", "youtu.be", "generic"):
             # yt-dlp requires a JavaScript runtime to solve YouTube's JS
             # challenges. Without one it falls back to player clients whose
             # media URLs return HTTP 403 during download ("unable to download

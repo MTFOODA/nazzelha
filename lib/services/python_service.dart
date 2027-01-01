@@ -116,7 +116,7 @@ class PythonService {
       _httpBackendUrl = configured.isNotEmpty
           ? configured
           : RuntimePlatform.isIOS
-              ? 'https://nazzelha.mohamed-fooda-mtf.workers.dev/api'
+              ? 'https://nazzelha.mtfooda.workers.dev/api'
               : isPublicWeb
                   ? '/api'
                   : 'http://127.0.0.1:8000';
@@ -995,7 +995,8 @@ class PythonService {
 
   Stream<DownloadProgress> downloadPlaylistEntry(
       String url, String folder) async* {
-    final base = await getPlatformDownloadDirectory('youtube');
+    final platform = DownloadPaths.platformFor(url);
+    final base = await getPlatformDownloadDirectory(platform);
     final safe = DownloadPaths.sanitizeFilename(folder);
     if (safe.isEmpty) throw Exception('Please enter a folder name.');
     final output = kIsWeb
@@ -1004,7 +1005,7 @@ class PythonService {
     if (!kIsWeb) await Directory(output).create(recursive: true);
     _playlistFolder = safe;
     try {
-      yield* downloadVideo(url, 'youtube', DownloadPaths.bestQuality, output);
+      yield* downloadVideo(url, platform, DownloadPaths.bestQuality, output);
     } finally {
       _playlistFolder = null;
     }

@@ -416,7 +416,7 @@ class DownloadForegroundService : Service() {
                 entry.put("status", "downloading").put("progress", 0).remove("error")
                 savePlaylist(applicationContext, job)
                 val result = runDownload("${job.optString("id")}_$i", entry.getString("url"),
-                    "youtube", 4320, "video", "", null, job, entry)
+                    job.optString("platform", "youtube"), 4320, "video", "", null, job, entry)
                 entry.put("status", if (isEntryRemoved(applicationContext, job.optString("id"), key)) "removed"
                     else if (cancelled.get()) "paused" else result["phase"])
                 entry.put("progress", if (result["success"] == true) 100 else 0)

@@ -31,6 +31,15 @@ class NazzelhaQueueController extends ChangeNotifier {
   final Logger _logger;
   final List<DownloadTask> _tasks = [];
 
+  late DownloadTask _draft = _newTask();
+  DownloadTask get draft => _draft;
+  DownloadTask _newTask() => DownloadTask(
+        id: 'task_${DateTime.now().microsecondsSinceEpoch}_${_idCounter++}',
+        platform: 'generic',
+      );
+  bool get _checkingQuality =>
+      _draft.loadingQualities || _tasks.any((t) => t.loadingQualities);
+
   int _idCounter = 0;
   int _seqCounter = 1;
   String? _activeTaskId;
@@ -52,6 +61,7 @@ class NazzelhaQueueController extends ChangeNotifier {
       _activeTaskId == null ? null : _byId(_activeTaskId!);
 
   DownloadTask? _byId(String id) {
+    if (_draft.id == id) return _draft;
     for (final t in _tasks) {
       if (t.id == id) return t;
     }
@@ -108,6 +118,14 @@ class NazzelhaQueueController extends ChangeNotifier {
             task.status = TaskStatus.paused;
             task.phase = null;
             task.progressKnown = false;
+          }
+          if (task.status == TaskStatus.pending &&
+              task.url.trim().isEmpty &&
+              task.filename.trim().isEmpty) {
+            continue;
+          }
+          if (task.status != TaskStatus.completed) {
+            task.platform = DownloadPaths.platformFor(task.url);
           }
           _tasks.add(task);
         }
@@ -191,8 +209,7 @@ class NazzelhaQueueController extends ChangeNotifier {
   // ------------------------------------------------------------------ #
 
   DownloadTask addTask() {
-    final id = 'task_${DateTime.now().microsecondsSinceEpoch}_${_idCounter++}';
-    final task = DownloadTask(id: id);
+    final task = _newTask();
     _tasks.insert(0, task); // newest first
     _persist();
     notifyListeners();
@@ -206,7 +223,7 @@ class NazzelhaQueueController extends ChangeNotifier {
     task.error = null;
     task.errorCode = null;
     task.errorDetail = null;
-    _persist();
+    if (task != _draft) _persist();
     notifyListeners();
   }
 
@@ -219,6 +236,7 @@ class NazzelhaQueueController extends ChangeNotifier {
   void updateUrl(String id, String value) => _updateField(id, (t) {
         if (t.url != value) _resetQualities(t);
         t.url = value;
+        t.platform = DownloadPaths.platformFor(value);
       });
   void updatePlatform(String id, String value) => _updateField(id, (t) {
         if (t.platform != value) _resetQualities(t);
@@ -240,7 +258,7 @@ class NazzelhaQueueController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (_executing || _python.isBusy || _tasks.any((t) => t.loadingQualities)) {
+    if (_executing || _python.isBusy || _checkingQuality) {
       task.qualityError = 'Another operation is running. Please wait.';
       notifyListeners();
       return;
@@ -288,6 +306,7 @@ class NazzelhaQueueController extends ChangeNotifier {
     if (!DownloadPaths.isUsableUrl(url)) {
       return QueueErrorCodes.invalidUrl;
     }
+    if (task.platform == 'generic') return null;
     if (!DownloadPaths.urlMatchesPlatform(url, task.platform)) {
       final detected = DownloadPaths.detectPlatform(url);
       if (detected != null && detected != task.platform) {
@@ -304,7 +323,7 @@ class NazzelhaQueueController extends ChangeNotifier {
     if (task == null) return 'Task not found';
     if (task.status.isActive) return null; // already running
     if (task.status == TaskStatus.completed) return null; // never restart
-    if (_tasks.any((t) => t.loadingQualities)) return 'busy';
+    if (_checkingQuality) return 'busy';
     if (_python.isBusy && !_executing) return 'busy';
 
     final error = _validate(task);
@@ -319,37 +338,12 @@ class NazzelhaQueueController extends ChangeNotifier {
     task.error = null;
     task.errorCode = null;
     task.errorDetail = null;
-    task.sequence ??= _seqCounter++;
-    task.status = TaskStatus.queued;
-    task.progress = 0;
-    task.progressKnown = false;
-    _persist();
-    notifyListeners();
-
-    await _ensureRunning();
-    return null;
-  }
-
-  Future<String?> resume(String id) async {
-    final task = _byId(id);
-    if (task == null) return 'Task not found';
-    if (task.status == TaskStatus.completed) return null;
-    if (task.status.isActive) return null;
-    if (_tasks.any((t) => t.loadingQualities)) return 'busy';
-    if (_python.isBusy && !_executing) return 'busy';
-
-    final error = _validate(task);
-    if (error != null) {
-      task.error = null;
-      task.errorCode = error;
-      _persist();
-      notifyListeners();
-      return error;
+    task.url = task.url.trim();
+    if (task == _draft) {
+      // Move the configured card into the queue atomically before any await.
+      _tasks.insert(0, task);
+      _draft = _newTask();
     }
-
-    task.error = null;
-    task.errorCode = null;
-    task.errorDetail = null;
     task.sequence ??= _seqCounter++;
     task.status = TaskStatus.queued;
     task.progress = 0;
@@ -360,6 +354,8 @@ class NazzelhaQueueController extends ChangeNotifier {
     await _ensureRunning();
     return null;
   }
+
+  Future<String?> resume(String id) => start(id);
 
   Future<bool> remove(String id) async {
     final task = _byId(id);

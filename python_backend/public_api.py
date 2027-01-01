@@ -18,7 +18,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from downloader import VideoDownloader
-from media_core import extract_playlist, valid_url
+from media_core import extract_playlist, platform_for, valid_url
 
 
 @dataclass
@@ -48,7 +48,7 @@ def create_app(root=None, engine_factory=VideoDownloader, playlist_extractor=ext
     state_lock = threading.RLock()
     engine_slot = threading.Semaphore(1)
     waiting_slots = threading.BoundedSemaphore(8)
-    origin = os.environ.get('NAZZELHA_SITE_ORIGIN', 'https://nazzelha.mohamed-fooda-mtf.workers.dev').rstrip('/')
+    origin = os.environ.get('NAZZELHA_SITE_ORIGIN', 'https://nazzelha.mtfooda.workers.dev').rstrip('/')
     max_cache_bytes = int(os.environ.get('NAZZELHA_MAX_CACHE_BYTES', 1024 * 1024 * 1024))
     file_pattern = re.compile(r'^(?:/api)?/files/([a-f0-9]{48})$')
 
@@ -97,11 +97,13 @@ def create_app(root=None, engine_factory=VideoDownloader, playlist_extractor=ext
         return dict(success=True, file='/api/files/' + token, filename=saved.path.name,
                     expires_at=saved.expires, size=saved.path.stat().st_size)
 
-    def validated(data):
-        platform = data.get('platform', 'youtube')
+    def validated(data, playlist=False):
         url = data.get('url', '')
-        if not isinstance(url, str) or len(url) > 4096 or not valid_url(url, platform):
-            raise HTTPException(400, 'Please enter a valid link for the selected platform.')
+        platform = platform_for(url)
+        if playlist and platform not in ('youtube', 'facebook'):
+            raise HTTPException(400, 'Invalid playlist URL.')
+        if not isinstance(url, str) or len(url) > 4096 or not valid_url(url, platform, hosted=True):
+            raise HTTPException(400, 'This link is not supported by the hosted service. Try Android or Windows.')
         parsed = urlparse(url)
         if parsed.port not in (None, 80, 443):
             raise HTTPException(400, 'Invalid video URL.')
@@ -151,7 +153,7 @@ def create_app(root=None, engine_factory=VideoDownloader, playlist_extractor=ext
             return dict(success=True, download_dir='Browser downloads')
         if action not in ('get_qualities', 'get_playlist'):
             raise HTTPException(400, 'Unsupported command.')
-        url, platform = validated({**data, 'platform': 'youtube'} if action == 'get_playlist' else data)
+        url, platform = validated(data, playlist=action == 'get_playlist')
         if not engine_slot.acquire(blocking=False):
             raise HTTPException(429, 'The free service is busy. Please try again shortly.')
         try:

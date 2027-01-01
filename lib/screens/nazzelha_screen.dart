@@ -1,20 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/download_task.dart';
+import '../services/download_paths.dart';
+import '../services/facebook_reels.dart';
 import '../services/queue_controller.dart';
 import '../services/python_service.dart';
 import '../services/runtime_platform.dart';
 import '../theme/colors.dart';
 import '../widgets/download_task_card.dart';
 import '../widgets/app_settings_actions.dart';
-import '../widgets/app_motion.dart';
 
 /// Nazzelha — build and run a sequential multi-link download queue.
 class NazzelhaScreen extends StatefulWidget {
-  const NazzelhaScreen({super.key});
+  final ValueChanged<String>? onReview;
+  const NazzelhaScreen({super.key, this.onReview});
 
   @override
   State<NazzelhaScreen> createState() => _NazzelhaScreenState();
@@ -90,10 +91,10 @@ class _NazzelhaScreenState extends State<NazzelhaScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final strings = AppStrings.of(context);
     final controller = context.watch<NazzelhaQueueController>();
 
+    final tasks = [controller.draft, ...controller.tasks];
     return Scaffold(
       appBar: AppBar(
         title: Text(strings.appTitle),
@@ -115,93 +116,45 @@ class _NazzelhaScreenState extends State<NazzelhaScreen> {
                                   ? 'الويب المجاني: حتى ٩٦ ميجابايت للفيديو وحوالي ٤ دقائق لتجهيزه. احفظ الملفات قبل تحديث الصفحة أو إغلاقها.'
                                   : 'Free web: up to 96 MB per video and about 4 minutes to prepare it. Save files before reloading or closing this tab.',
                           style: Theme.of(context).textTheme.bodySmall)),
-                _addButton(isDark, strings),
                 Expanded(
-                  child: controller.tasks.isEmpty
-                      ? _emptyState(isDark, strings)
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                          itemCount: controller.tasks.length,
-                          itemBuilder: (context, index) {
-                            final task = controller.tasks[index];
-                            return DownloadTaskCard(
-                              key: ValueKey(task.id),
-                              task: task,
-                              editable: controller.canEdit(task),
-                              onPlatformChanged: (p) =>
-                                  controller.updatePlatform(task.id, p),
-                              onUrlChanged: (u) =>
-                                  controller.updateUrl(task.id, u),
-                              onFilenameChanged: (f) =>
-                                  controller.updateFilename(task.id, f),
-                              onModeChanged: (m) =>
-                                  controller.updateMode(task.id, m),
-                              onQualityChanged: (q) =>
-                                  controller.updateQuality(task.id, q),
-                              onFetchQualities: () =>
-                                  controller.fetchQualities(task.id),
-                              onStart: () => _handleStart(task.id),
-                              onResume: () => _handleResume(task.id),
-                              onRemove: () => _handleRemove(task),
-                            );
-                          },
-                        ),
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    itemCount: tasks.length,
+                    itemBuilder: (context, index) {
+                      final task = tasks[index];
+                      final url = task.url.trim();
+                      final collection = index == 0 &&
+                          (FacebookReels.pageUrl(url) != null ||
+                              (DownloadPaths.isYoutubePlaylist(url) &&
+                                  Uri.parse(url).path == '/playlist'));
+                      return DownloadTaskCard(
+                        key: ValueKey(task.id),
+                        task: task,
+                        editable: controller.canEdit(task),
+                        isDraft: index == 0,
+                        onReview: collection && widget.onReview != null
+                            ? () => widget.onReview!(url)
+                            : null,
+                        onUrlChanged: (u) => controller.updateUrl(task.id, u),
+                        onFilenameChanged: (f) =>
+                            controller.updateFilename(task.id, f),
+                        onModeChanged: (m) => controller.updateMode(task.id, m),
+                        onQualityChanged: (q) =>
+                            controller.updateQuality(task.id, q),
+                        onFetchQualities: () =>
+                            controller.fetchQualities(task.id),
+                        onStart: () {
+                          FocusScope.of(context).unfocus();
+                          return _handleStart(task.id);
+                        },
+                        onResume: () => _handleResume(task.id),
+                        onRemove: () => _handleRemove(task),
+                      );
+                    },
+                  ),
                 ),
               ],
             ),
-    );
-  }
-
-  Widget _addButton(bool isDark, AppStrings strings) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: SizedBox(
-        width: double.infinity,
-        child: AppActionButton(
-            label: strings.add,
-            icon: Icons.add_rounded,
-            onPressed: () => context.read<NazzelhaQueueController>().addTask()),
-      ),
-    );
-  }
-
-  Widget _emptyState(bool isDark, AppStrings strings) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.playlist_add,
-              size: 64,
-              color: isDark
-                  ? AppColors.textSecondaryDark
-                  : AppColors.textSecondaryLight,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              strings.emptyTitle,
-              style: GoogleFonts.poppins(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: isDark ? AppColors.textDark : AppColors.textLight,
-              ).copyWith(fontFamilyFallback: const ['Tajawal']),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              strings.emptyBody,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                fontSize: 14,
-                color: isDark
-                    ? AppColors.textSecondaryDark
-                    : AppColors.textSecondaryLight,
-              ).copyWith(fontFamilyFallback: const ['Tajawal']),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

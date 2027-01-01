@@ -58,8 +58,8 @@ class TikTokExtractor(private val progressSink: ProgressSink?) {
         fun isTikTok(platform: String, url: String): Boolean {
             val p = platform.lowercase()
             if (p == "tiktok" || p == "vt.tiktok.com" || p == "vm.tiktok.com") return true
-            val u = url.lowercase()
-            return u.startsWith("https://") && HOSTS.any { u.contains(it) }
+            val host = android.net.Uri.parse(url).host?.lowercase() ?: return false
+            return host == "tiktok.com" || host.endsWith(".tiktok.com")
         }
 
         // Single stable Android Chrome UA (NOT random rotation).

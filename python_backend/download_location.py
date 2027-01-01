@@ -13,7 +13,7 @@ def open_download_location(command, root):
         if not target.is_file():
             raise ValueError('The downloaded file could not be found.')
     else:
-        platforms = dict(youtube='YouTube', facebook='Facebook', instagram='Instagram', tiktok='TikTok')
+        platforms = dict(youtube='YouTube', facebook='Facebook', instagram='Instagram', tiktok='TikTok', generic='Other')
         platform = command.get('platform', 'youtube')
         if platform not in platforms:
             raise ValueError('Unsupported platform')

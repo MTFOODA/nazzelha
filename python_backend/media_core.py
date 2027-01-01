@@ -1,4 +1,5 @@
 """Extraction rules shared by desktop, the local web bridge and Android."""
+import html
 import re
 import os
 from pathlib import Path
@@ -123,16 +124,34 @@ class PublicMediaUnavailable(yt_dlp.utils.DownloadError):
     pass
 
 
-def valid_url(url, platform=None):
+# Public workers must not act as a general HTTP proxy. Only local engines
+# accept arbitrary web pages and direct media links.
+HOSTED_EXTRA = ('vimeo.com', 'dailymotion.com', 'dai.ly', 'twitch.tv',
+                'reddit.com', 'redd.it', 'soundcloud.com', 'x.com', 'twitter.com',
+                'youtube-nocookie.com', 'bilibili.com', 'b23.tv', 'pinterest.com')
+
+
+def valid_url(url, platform=None, *, hosted=False):
     try:
+        if not isinstance(url, str) or re.search(r'[\s\\\x00-\x1f]', url.strip()):
+            return False
         parsed = urlparse(url.strip())
         host = (parsed.hostname or '').lower()
-        if parsed.scheme not in ('http', 'https') or not host or parsed.username or parsed.password:
+        if parsed.scheme not in ('http', 'https') or not host or '@' in parsed.netloc or parsed.port == 0:
             return False
-        domains = HOSTS.get(platform, ()) if platform else sum(HOSTS.values(), ())
+        if platform in (None, 'generic', 'auto'):
+            if not hosted:
+                return True
+            domains = HOSTED_EXTRA if platform == 'generic' else ()
+        else:
+            domains = HOSTS.get(platform, ()) if isinstance(platform, str) else ()
         return any(host == d or host.endswith('.' + d) for d in domains)
     except ValueError:
         return False
+
+
+def platform_for(url):
+    return next((name for name in HOSTS if valid_url(url, name)), 'generic')
 
 
 def playlist_url(url):
@@ -149,6 +168,9 @@ def extraction_options(platform):
                 socket_timeout=25, retries=3, fragment_retries=3,
                 extractor_retries=2, windowsfilenames=True,
                 skip_unavailable_fragments=False)
+    if platform == 'generic':
+        # noplaylist alone does not limit pages with multiple embedded videos.
+        opts['playlist_items'] = '1'
     if platform == 'youtube':
         # Prefer direct HTTPS at the same resolution/fps. Premium HLS streams
         # may be advertised but refuse every fragment without a session/token.
@@ -195,7 +217,45 @@ def extract_media(ydl, url, platform, download=False):
     return info
 
 
+def facebook_reels_url(url):
+    if not valid_url(url, 'facebook'):
+        return None
+    parsed = urlparse(url)
+    if not parsed.hostname.endswith('facebook.com'):
+        return None
+    if parsed.path == '/profile.php':
+        profile = parse_qs(parsed.query).get('id', [''])[0]
+        if re.fullmatch(r'[0-9]+', profile):
+            return f'https://www.facebook.com/profile.php?id={profile}&sk=reels_tab'
+        return None
+    match = re.fullmatch(r'/([a-zA-Z0-9._-]+)/reels/?', parsed.path)
+    if not match or match[1].lower() in ('.', '..', 'watch', 'reel', 'share', 'groups'):
+        return None
+    return f'https://www.facebook.com/{match[1]}/reels/'
+
+
+def extract_facebook_reels(url):
+    """Read public links from the initial page for clients without a WebView."""
+    with yt_dlp.YoutubeDL(extraction_options('facebook')) as ydl:
+        with ydl.urlopen(url) as response:
+            page = response.read(8 * 1024 * 1024).decode('utf-8', 'replace')
+    page = html.unescape(page.replace(r'\/', '/').replace(r'\u002F', '/'))
+    ids = dict.fromkeys(re.findall(
+        r'''(?:href\s*=\s*|"(?:url|permalink_url|share_url)"\s*:\s*)["'](?:https://(?:www\.|m\.)?facebook\.com)?/reel/(\d+)(?=[/?#"'&])''',
+        page, re.I))
+    if not ids:
+        raise ValueError('No public reel links found. Paste the individual reel links instead.')
+    entries = [dict(id=rid, url=f'https://www.facebook.com/reel/{rid}/',
+                    title=f'Reel {rid}', index=i) for i, rid in enumerate(ids, 1)]
+    name = parse_qs(urlparse(url).query).get('id', [url.split('/')[3]])[0]
+    return dict(success=True, title=name + ' - Reels', entries=entries,
+                platform='facebook', partial=True, unavailable=0)
+
+
 def extract_playlist(url):
+    reels = facebook_reels_url(url)
+    if reels:
+        return extract_facebook_reels(reels)
     url = playlist_url(url)
     opts = extraction_options('youtube')
     opts.update(noplaylist=False, extract_flat='in_playlist', ignoreerrors=False,

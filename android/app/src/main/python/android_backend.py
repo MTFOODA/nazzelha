@@ -24,7 +24,7 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 from typing import Dict, Any, Optional, List
-from media_core import extraction_options, extract_media, extract_playlist, final_filepath, PublicMediaUnavailable, video_qualities
+from media_core import extraction_options, extract_media, extract_playlist, final_filepath, PublicMediaUnavailable, video_qualities, valid_url
 from media_core import configure_cookie_directory, configure_auth, auth_status
 from android_javascript import AndroidJavaScriptRuntime
 
@@ -771,8 +771,7 @@ def _is_tiktok(platform: str, url: str = "") -> bool:
     plat = (platform or "").lower()
     if plat in ("tiktok", "vt.tiktok.com", "vm.tiktok.com"):
         return True
-    low = (url or "").lower()
-    return any(host in low for host in _TIKTOK_HOSTS)
+    return valid_url(url, 'tiktok')
 
 
 def _resolve_tiktok_url(url: str) -> str:
@@ -1426,7 +1425,7 @@ def _get_yt_dlp_opts(platform: str, quality: int, output_dir: Path,
         }]
 
     # Platform-specific configurations
-    if platform in ("youtube", "youtu.be"):
+    if platform in ("youtube", "youtu.be", "generic"):
         base_opts.update(_JAVASCRIPT_RUNTIME.options())
         base_opts['verbose'] = True  # Bounded, sanitized private logger; never shown in the card.
 

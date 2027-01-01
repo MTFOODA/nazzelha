@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from downloader import VideoDownloader
 from main import COMMAND_HANDLERS
+from media_core import platform_for
 from download_location import open_download_location
 
 app = FastAPI()
@@ -62,8 +63,8 @@ def download(command: dict):
     def worker():
         global active_downloader
         try:
-            platform = command.get('platform', 'youtube')
-            folders = dict(youtube='YouTube', facebook='Facebook', instagram='Instagram', tiktok='TikTok')
+            platform = platform_for(command.get('url', ''))
+            folders = dict(youtube='YouTube', facebook='Facebook', instagram='Instagram', tiktok='TikTok', generic='Other')
             if platform not in folders:
                 raise ValueError('Unsupported platform')
             root = Path(VideoDownloader.get_downloads_directory()).resolve()

@@ -1,11 +1,23 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:logger/logger.dart';
+import 'package:nazzelha/models/download_progress.dart';
 import 'package:nazzelha/services/python_service.dart';
 import 'package:nazzelha/services/playlist_controller.dart';
 
 class FixturePythonService extends PythonService {
   FixturePythonService() : super(logger: Logger(level: Level.off));
+  @override
+  Future<String> getPlatformDownloadDirectory(String platform) async =>
+      'preview';
+
+  @override
+  Stream<DownloadProgress> downloadVideo(
+      String url, String platform, int quality, String outputPath,
+      {String mode = 'video', bool resume = false, String? filename}) async* {
+    lastDownloadResult = {'file': 'preview/example.mp4'};
+  }
+
   @override
   bool get isInitialized => true;
   @override

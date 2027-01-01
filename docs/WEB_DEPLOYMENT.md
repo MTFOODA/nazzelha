@@ -1,6 +1,6 @@
 # Public web deployment
 
-The intended public URL is `https://nazzelha.mohamed-fooda-mtf.workers.dev/`.
+The intended public URL is `https://nazzelha.mtfooda.workers.dev/`.
 This is the `nazzelha` Worker only; the separate `azkar-sadaqa` project is untouched.
 
 The web client supports a stateless Vercel backend and an optional Docker

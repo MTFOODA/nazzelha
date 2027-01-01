@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../services/download_paths.dart';
+import '../services/facebook_reels.dart';
+import '../services/runtime_platform.dart';
+import 'reels_preview.dart';
 import '../l10n/app_strings.dart';
 import '../services/playlist_controller.dart';
 import '../services/python_service.dart';
@@ -11,13 +16,72 @@ class PlaylistScreen extends StatefulWidget {
   final bool historyDetail;
   const PlaylistScreen({super.key, this.historyDetail = false});
   @override
-  State<PlaylistScreen> createState() => _PlaylistScreenState();
+  State<PlaylistScreen> createState() => PlaylistScreenState();
 }
 
-class _PlaylistScreenState extends State<PlaylistScreen> {
+class PlaylistScreenState extends State<PlaylistScreen> {
   final _url = TextEditingController();
   final _folder = TextEditingController();
   String? _jobId;
+  int _page = 0;
+  static const _pageSize = 10;
+  final _pagerKey = GlobalKey();
+
+  Future<void> review(String url) async {
+    final c = context.read<PlaylistController>();
+    if (c.anyRunning || c.loading) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(AppStrings.of(context).validationMessage('busy'))));
+      return;
+    }
+    _url.text = url;
+    await _extract();
+  }
+
+  Future<void> _extract() async {
+    final c = context.read<PlaylistController>();
+    final input = _url.text.trim();
+    final page = FacebookReels.pageUrl(input);
+    FocusScope.of(context).unfocus();
+    if (page != null &&
+        (RuntimePlatform.isAndroid ||
+            RuntimePlatform.isWindows ||
+            RuntimePlatform.isIOS ||
+            RuntimePlatform.isMacOS)) {
+      final reels = await Navigator.of(context).push<FacebookReels>(
+        MaterialPageRoute(builder: (_) => ReelsPreview(page: page)),
+      );
+      if (!mounted || reels == null) return;
+      await c.extract(page, preview: reels.length == 0 ? null : reels);
+    } else {
+      await c.extract(input);
+    }
+  }
+
+  Widget _pager(int pages, AppStrings s) {
+    void change(int offset) {
+      setState(() => _page += offset);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final anchor = _pagerKey.currentContext;
+        if (anchor != null) Scrollable.ensureVisible(anchor);
+      });
+    }
+
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      IconButton(
+          tooltip: s.isAr ? 'السابق' : 'Previous page',
+          onPressed: _page == 0 ? null : () => change(-1),
+          icon: const Icon(Icons.chevron_left_rounded)),
+      Text(s.isAr
+          ? 'صفحة ${_page + 1} من $pages'
+          : 'Page ${_page + 1} of $pages'),
+      IconButton(
+          tooltip: s.isAr ? 'التالي' : 'Next page',
+          onPressed: _page + 1 >= pages ? null : () => change(1),
+          icon: const Icon(Icons.chevron_right_rounded)),
+    ]);
+  }
+
   @override
   void dispose() {
     _url.dispose();
@@ -36,11 +100,15 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     final id = c.job?['id']?.toString();
     if (id != _jobId) {
       _jobId = id;
+      _page = 0;
       _folder.text = c.folder;
       _url.text = c.job?['url']?.toString() ?? '';
     } else if (c.running && _folder.text != c.folder) {
       _folder.text = c.folder;
     }
+    final pages = (entries.length / _pageSize).ceil();
+    _page = _page.clamp(0, pages > 0 ? pages - 1 : 0);
+    final visible = entries.skip(_page * _pageSize).take(_pageSize);
     final available = entries.where((e) => e['unavailable'] != true).length;
     final activeProgress = entries
         .where((e) => e['status'] == 'downloading')
@@ -53,7 +121,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       appBar: AppBar(
           title: Text(widget.historyDetail
               ? (c.job?['title']?.toString() ?? t('History', 'السجل'))
-              : t('YouTube playlist', 'بلاي ليست يوتيوب')),
+              : t('Playlists & Reels', 'قوائم التشغيل والريلز')),
           actions: const [AppSettingsActions(), SizedBox(width: 8)]),
       body: Align(
           alignment: Alignment.topCenter,
@@ -68,14 +136,14 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                             children: [
                           if (!widget.historyDetail) ...[
                             Text(
-                                t('All videos, best available quality',
-                                    'كل الفيديوهات بأفضل جودة متاحة'),
+                                t('Choose videos to download',
+                                    'اختار الفيديوهات اللي عايز تحمّلها'),
                                 style: theme.textTheme.headlineSmall
                                     ?.copyWith(fontWeight: FontWeight.w700)),
                             const SizedBox(height: 8),
                             Text(
-                                t('Paste a YouTube playlist link, preview its videos and choose a folder.',
-                                    'الصق رابط بلاي ليست يوتيوب، راجع الفيديوهات واختار اسم المجلد.'),
+                                t('Paste a YouTube playlist, a Facebook page or several reel links, one per line. Remove any videos you want to skip.',
+                                    'الصق رابط قائمة يوتيوب أو صفحة فيسبوك أو روابط ريلز، كل رابط في سطر. شيل أي فيديو مش عايز تحمّله.'),
                                 style: TextStyle(
                                     color: theme.colorScheme.onSurfaceVariant)),
                             const SizedBox(height: 22),
@@ -90,33 +158,35 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                                               key: const ValueKey(
                                                   'playlist-url'),
                                               controller: _url,
-                                              enabled: !c.anyRunning &&
-                                                  !c.loading,
+                                              enabled:
+                                                  !c.anyRunning && !c.loading,
                                               textDirection: TextDirection.ltr,
-                                              keyboardType: TextInputType.url,
+                                              keyboardType:
+                                                  TextInputType.multiline,
+                                              minLines: 1,
+                                              maxLines: 4,
                                               autocorrect: false,
                                               enableSuggestions: false,
                                               decoration: InputDecoration(
                                                   labelText: t(
-                                                      'YouTube playlist URL',
-                                                      'رابط بلاي ليست يوتيوب'),
+                                                      'Playlist or reel links',
+                                                      'رابط القائمة أو روابط الريلز'),
                                                   hintText:
-                                                      'https://youtube.com/playlist?list=…',
+                                                      'https://facebook.com/page/reels/',
                                                   prefixIcon: const Icon(
                                                       Icons.link_rounded)),
                                               onSubmitted:
                                                   c.anyRunning || c.loading
                                                       ? null
-                                                      : (_) =>
-                                                          c.extract(_url.text)),
+                                                      : (_) => _extract()),
                                           const SizedBox(height: 14),
                                           AppActionButton(
                                               key: const ValueKey(
                                                   'playlist-extract'),
-                                              onPressed: c.anyRunning ||
-                                                      c.loading
-                                                  ? null
-                                                  : () => c.extract(_url.text),
+                                              onPressed:
+                                                  c.anyRunning || c.loading
+                                                      ? null
+                                                      : () => _extract(),
                                               busy: c.loading,
                                               icon: Icons
                                                   .playlist_add_check_rounded,
@@ -163,6 +233,12 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                             Text(c.job!['title']?.toString() ?? '',
                                 style: theme.textTheme.titleLarge),
                             const SizedBox(height: 14),
+                            if (c.job!['partial'] == true)
+                              Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: Text(t(
+                                      'Only reels visible to the app are listed. Facebook may hide other episodes.',
+                                      'القائمة فيها الريلز اللي فيسبوك أظهرها للتطبيق بس. ممكن تكون فيه حلقات تانية.'))),
                             TextField(
                                 key: const ValueKey('playlist-folder'),
                                 controller: _folder,
@@ -184,7 +260,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                             SelectableText(
                                 public
                                     ? '${c.folder}.zip'
-                                    : 'Downloads/Nazzelha/YouTube/Playlists/${c.folder}',
+                                    : 'Downloads/Nazzelha/${DownloadPaths.platformFolder(c.platform)}/Playlists/${c.folder}',
                                 textDirection: TextDirection.ltr,
                                 style: theme.textTheme.bodySmall?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant)),
@@ -192,6 +268,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                               Align(
                                   alignment: AlignmentDirectional.centerStart,
                                   child: DownloadLocationButton(
+                                      platform: c.platform,
                                       folder: c.folder,
                                       labelled: true,
                                       files: entries
@@ -237,8 +314,8 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                                           c.job!['status'] == 'partial'
                                       ? t('Resume remaining videos',
                                           'استئناف الفيديوهات المتبقية')
-                                      : t('Download all · best quality',
-                                          'تحميل الكل · أفضل جودة')),
+                                      : t('Download all ($available) · best quality',
+                                          'تحميل الكل ($available) · أفضل جودة')),
                             const SizedBox(height: 12),
                             if (public)
                               Padding(
@@ -266,10 +343,16 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                         ]))),
                 SliverPadding(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                    sliver: SliverList.builder(
-                        itemCount: entries.length,
-                        itemBuilder: (context, index) =>
-                            _entry(entries[index], s))),
+                    sliver: SliverToBoxAdapter(
+                        child: Column(children: [
+                      if (pages > 1)
+                        KeyedSubtree(key: _pagerKey, child: _pager(pages, s)),
+                      for (final entry in visible)
+                        KeyedSubtree(
+                            key: ValueKey(PlaylistController.entryKey(entry)),
+                            child: _entry(entry, s)),
+                      if (pages > 1) _pager(pages, s),
+                    ]))),
               ]))),
     );
   }
@@ -325,6 +408,20 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                                 '$label${status == 'downloading' ? ' · ${entry['progress']}%' : ''}',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant)),
+                            if (c.platform == 'facebook')
+                              TextButton.icon(
+                                  icon: const Icon(Icons.open_in_new_rounded,
+                                      size: 16),
+                                  label:
+                                      Text(s.isAr ? 'عرض الريل' : 'View reel'),
+                                  onPressed: () async {
+                                    final link = entry['url'].toString();
+                                    if (FacebookReels.fromLinks(link) == null) {
+                                      return;
+                                    }
+                                    await launchUrl(Uri.parse(link),
+                                        mode: LaunchMode.externalApplication);
+                                  }),
                             if (status == 'downloading')
                               Padding(
                                   padding: const EdgeInsets.only(top: 10),
@@ -354,6 +451,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                         if (entry['file'] != null)
                           DownloadLocationButton(
                               file: entry['file'].toString(),
+                              platform: c.platform,
                               folder: c.folder,
                               onExpired: () => c.expireWebFile(
                                   PlaylistController.entryKey(entry))),

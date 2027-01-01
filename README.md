@@ -2,7 +2,7 @@
 
 Nazzelha is a Flutter media downloader for video content from supported platforms. The app uses a Python backend with `yt-dlp` and `FFmpeg` to inspect sources, select quality, and download media locally.
 
-[Official website](https://nazzelha.mohamed-fooda-mtf.workers.dev/) · [Download Android / Windows](https://github.com/MTFOODA/nazzelha/releases/latest) · [الدليل العربي](docs/USER_GUIDE_AR.md) · [Annotated walkthrough](docs/guide-ar.html)
+[Official website](https://nazzelha.mtfooda.workers.dev/) · [Download Android / Windows](https://github.com/MTFOODA/nazzelha/releases/latest) · [الدليل العربي](docs/USER_GUIDE_AR.md) · [Annotated walkthrough](docs/guide-ar.html)
 
 ## Features
 
@@ -10,7 +10,10 @@ Nazzelha is a Flutter media downloader for video content from supported platform
 requires personal signing; see the [Arabic iOS installation guide](docs/IOS_PREVIEW_AR.md)
 and [actual simulator verification](docs/verification-ios-preview.json).
 
-- Download media from supported sites such as YouTube, Facebook, Instagram, and TikTok
+- Paste a video link, choose video or audio, optionally name the file and press Start. A new form is ready above the submitted card.
+- Android and Windows use yt-dlp site detection, direct media links and its generic extractor for embedded media. Single downloads take the first video on multi-embed pages. The public web and iOS service accepts selected domains only.
+- Review Facebook page reels or paste individual Facebook reel links on separate lines. Native previews collect links during scrolling. The web preview reads the initial page only. Facebook may expose only part of a collection.
+- Review ten videos per page and remove unwanted items before downloading the remaining videos across all pages.
 - Independent quality selection per download card and progress updates
 - Playlist history with downloaded/remaining counts, individual resume/removal, and direct folder opening
 - Clear the playlist page in one action while keeping downloads and history, including after reopening
@@ -24,7 +27,7 @@ and [actual simulator verification](docs/verification-ios-preview.json).
 
 | Edition | Support |
 | --- | --- |
-| Android | Android 7 / API 24 and later; universal ARM, ARM64 and x86_64 APK. Clean installation and upgrade tested on Android 7 and Android 17 (4 KB and 16 KB pages), not every intermediate OS separately. |
+| Android | Android 7 / API 24 and later. [Smaller ARM64 APK](https://github.com/MTFOODA/nazzelha/releases/latest/download/Nazzelha-Android-arm64-v8a.apk) or [universal APK](https://github.com/MTFOODA/nazzelha/releases/latest/download/Nazzelha-Android.apk) for ARM, ARM64 and x86_64. [Installation and VS Code instructions](docs/ANDROID_INSTALLATION.md). |
 | Windows x64 | Portable app with the local Python, FFmpeg and Node engine bundled. |
 | Public web | Cloudflare website with a stateless Python API on Vercel. Tested in Edge; no local server required for visitors. |
 | iPhone / iPad | Native iOS 15+ preview using the hosted engine. Unsigned Release IPA needs personal signing (for example, Sideloadly); physical-device installation remains to be verified. The web edition is also available. |
@@ -96,6 +99,7 @@ python tool/build_android_release.py
 Windows:
 
 ```bash
+# The Windows WebView plugin requires the NuGet CLI on PATH and WebView2.
 flutter build windows
 ```
 

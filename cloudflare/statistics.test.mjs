@@ -20,7 +20,7 @@ function database(t) {
     catch (error) { sql.exec('ROLLBACK'); throw error; }
   }};
 }
-const origin = 'https://nazzelha.mohamed-fooda-mtf.workers.dev';
+const origin = 'https://nazzelha.mtfooda.workers.dev';
 const url = new URL(origin + '/api/stats/visit');
 const visit = id => new Request(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify({ session: id.repeat(64) }) });
 
@@ -35,13 +35,13 @@ test('visits persist and replaying the same session never increases the total', 
 
 test('GitHub counts combine stable releases and paginate, excluding debug files and click counts', async t => {
   const db = database(t); let calls = 0;
-  const release = { assets: [{ name: 'Nazzelha-Android.apk', download_count: 4 }, { name: 'Nazzelha-Windows-x64.zip', download_count: 2 }, { name: 'Nazzelha-debug.apk', download_count: 99 }] };
+  const release = { assets: [{ name: 'Nazzelha-Android.apk', download_count: 4 }, { name: 'Nazzelha-Android-arm64-v8a.apk', download_count: 3 }, { name: 'Nazzelha-Windows-x64.zip', download_count: 2 }, { name: 'Nazzelha-debug.apk', download_count: 99 }] };
   const fetcher = async url => {
     calls++;
     return Response.json(url.endsWith('page=1') ? [release, ...Array.from({ length: 99 }, () => ({ prerelease: true, ...release }))] : [release]);
   };
   const result = await downloadCounts(db, fetcher, 1000);
-  assert.equal(result.android, 8); assert.equal(result.windows, 4); assert.equal(calls, 2);
+  assert.equal(result.android, 14); assert.equal(result.windows, 4); assert.equal(calls, 2);
   await downloadCounts(db, async () => { throw new Error('Must use persisted cache'); }, 1100);
   assert.equal((await downloadCounts(db, async () => { throw new Error('offline'); }, 3000)).stale, true);
 });

@@ -6,7 +6,7 @@ Python, Node and FFmpeg are bundled; no separate Python install is needed.
 Saved media: your Downloads/Nazzelha folder.
 Playlist: Clear page resets the editor after downloading, preserving files and history.
 
-Website: https://nazzelha.mohamed-fooda-mtf.workers.dev/
+Website: https://nazzelha.mtfooda.workers.dev/
 GitHub: https://github.com/MTFOODA
 LinkedIn: https://www.linkedin.com/in/mohamed-fooda-08b00132a/
 
@@ -14,7 +14,8 @@ Use the information icon for links and current application downloads.
 Facebook videos that need an account or publisher permission may be unavailable.
 The Windows application is not Authenticode signed.
 
-Android: use Nazzelha-Android.apk from the same GitHub release.
+Android: use Nazzelha-Android-arm64-v8a.apk for ARM64 phones or
+Nazzelha-Android.apk for all supported architectures.
 The release APK uses a release certificate. An older debug-signed APK cannot
 be updated in place using this certificate; back up app data before replacing it.
 

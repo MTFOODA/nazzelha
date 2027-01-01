@@ -11,6 +11,6 @@ services:
       - key: NAZZELHA_SESSION_SECRET
         generateValue: true
       - key: NAZZELHA_SITE_ORIGIN
-        value: https://nazzelha.mohamed-fooda-mtf.workers.dev
+        value: https://nazzelha.mtfooda.workers.dev
       - key: NAZZELHA_MAX_CACHE_BYTES
         value: '1073741824'

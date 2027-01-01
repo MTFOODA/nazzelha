@@ -127,8 +127,9 @@ void main() {
       await tester.tap(androidEdition);
       await tester.pumpAndSettle();
       expect(
-          find.text(
-              spec.ar ? 'ملف APK لأندرويد 7 أو أحدث (ARM / ARM64 / x86_64).' : 'APK for Android 7 or later (ARM / ARM64 / x86_64).'),
+          find.text(spec.ar
+              ? 'نسخة ARM64 الخفيفة لمعظم الهواتف الحديثة، أندرويد 7 أو أحدث.'
+              : 'Smaller ARM64 APK for most modern phones running Android 7 or later.'),
           findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('edition-windows')));
       await tester.pumpAndSettle();
@@ -144,7 +145,9 @@ void main() {
       expect(
           AppRelease.url(AppEdition.android)
               .path
-              .endsWith('Nazzelha-Android.apk'),
+              .endsWith('Nazzelha-Android-arm64-v8a.apk'),
+          isTrue);
+      expect(AppRelease.universalAndroid.path.endsWith('Nazzelha-Android.apk'),
           isTrue);
       expect(
           AppRelease.url(AppEdition.windows)
@@ -170,7 +173,7 @@ void main() {
       await tester.tap(nav);
       await tester.pumpAndSettle();
       expect(find.byType(PlaylistScreen), findsOneWidget);
-      expect(find.text(spec.ar ? 'بلاي ليست يوتيوب' : 'YouTube playlist'),
+      expect(find.text(spec.ar ? 'قوائم التشغيل والريلز' : 'Playlists & Reels'),
           findsOneWidget);
       expect(Directionality.of(tester.element(find.byType(PlaylistScreen))),
           spec.ar ? TextDirection.rtl : TextDirection.ltr);
@@ -180,17 +183,22 @@ void main() {
           ? find.byKey(const ValueKey('nav-0-label'))
           : find.byKey(const ValueKey('nav-0')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(spec.ar ? 'إضافة' : 'Add'));
+      expect(find.text(spec.ar ? 'إضافة' : 'Add'), findsNothing);
       await tester.pumpAndSettle();
       expect(find.byType(NazzelhaScreen), findsOneWidget);
-      expect(queue.tasks.length, 1);
+      expect(queue.tasks, isEmpty);
       expect(tester.takeException(), isNull);
       final urlField = find
           .descendant(
               of: find.byType(NazzelhaScreen), matching: find.byType(TextField))
           .first;
+      await tester.enterText(urlField, 'https://facebook.com/show/reels/');
+      await tester.pumpAndSettle();
+      expect(find.text(spec.ar ? 'مراجعة الفيديوهات' : 'Review videos'),
+          findsOneWidget);
       await tester.enterText(
           urlField, 'https://youtube.com/watch?v=abcdefghijk');
+      await tester.pumpAndSettle();
       final fetch = find.byTooltip(
           spec.ar ? 'عرض الجودات المتاحة' : 'Find available qualities');
       await tester.ensureVisible(fetch);
@@ -202,7 +210,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('720p').last);
       await tester.pumpAndSettle();
+      expect(queue.draft.quality, 720);
+      final start = find.text(spec.ar ? 'ابدأ' : 'Start');
+      await tester.ensureVisible(start);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
       expect(queue.tasks.single.quality, 720);
+      expect(queue.draft.quality, 4320);
+      expect(tester.widget<TextField>(urlField).controller!.text, isEmpty);
+      expect(
+          find.text('https://youtube.com/watch?v=abcdefghijk'), findsOneWidget);
       await capture('queue-');
       await tester.tap(spec.width >= 860
           ? find.byKey(const ValueKey('nav-2-label'))

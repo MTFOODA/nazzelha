@@ -49,6 +49,18 @@ class ServerlessTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_worker_origin_and_auto_platform(self):
+        headers = {'Origin': 'https://nazzelha.mtfooda.workers.dev'}
+        self.assertEqual(self.client.get('/api/health', headers=headers).status_code, 200)
+        for url in ('https://vimeo.com/123', 'https://www.facebook.com/reel/456/'):
+            response = self.client.post('/api/command', headers=headers,
+                                        json=dict(action='get_qualities', url=url))
+            self.assertEqual(response.json()['qualities'], [720, 1080])
+        response = self.client.post('/api/command', headers=headers,
+                                    json=dict(action='get_qualities', platform='generic',
+                                              url='http://127.0.0.1/clip.mp4'))
+        self.assertEqual(response.status_code, 400)
+
     def test_paths_and_stateless_metadata(self):
         for prefix in ('', '/api', '/api/index.py'):
             self.assertEqual(self.client.get(prefix + '/health').json()['transfer'], 'browser')

@@ -141,11 +141,19 @@ class _DeveloperScreenState extends State<DeveloperScreen> {
                                           ? 'فك ضغط الملف ثم شغّل Nazzelha.exe.'
                                           : 'Extract the ZIP, then open Nazzelha.exe.')
                                       : (ar
-                                          ? 'ملف APK لأندرويد 7 أو أحدث (ARM / ARM64 / x86_64).'
-                                          : 'APK for Android 7 or later (ARM / ARM64 / x86_64).'),
+                                          ? 'نسخة ARM64 الخفيفة لمعظم الهواتف الحديثة، أندرويد 7 أو أحدث.'
+                                          : 'Smaller ARM64 APK for most modern phones running Android 7 or later.'),
                                   style: theme.textTheme.bodySmall?.copyWith(
                                       color:
                                           theme.colorScheme.onSurfaceVariant)),
+                              if (_edition == AppEdition.android)
+                                TextButton(
+                                  onPressed: () =>
+                                      _open(AppRelease.universalAndroid),
+                                  child: Text(ar
+                                      ? 'تحميل النسخة الشاملة لكل المعالجات المدعومة'
+                                      : 'Download universal APK for all supported CPUs'),
+                                ),
                             ]))),
                 const SizedBox(height: 18),
                 const AppStatisticsCard(),

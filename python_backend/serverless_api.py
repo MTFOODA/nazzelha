@@ -19,7 +19,7 @@ from urllib.parse import urlparse
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from media_core import valid_url
+from media_core import platform_for, valid_url
 from public_api import safe_name
 
 MAX_FILE_BYTES = 96 * 1024 * 1024
@@ -63,7 +63,7 @@ def create_serverless_app(job_script=None, timeout=JOB_TIMEOUT):
         origin = request.headers.get('origin')
         if origin:
             parsed = urlparse(origin)
-            site = os.environ.get('NAZZELHA_SITE_ORIGIN', 'https://nazzelha.mohamed-fooda-mtf.workers.dev')
+            site = os.environ.get('NAZZELHA_SITE_ORIGIN', 'https://nazzelha.mtfooda.workers.dev')
             same_host = parsed.hostname == request.url.hostname and parsed.scheme in ('http', 'https')
             if origin != site and not same_host:
                 return JSONResponse(dict(error='Origin is not allowed.'), status_code=403)
@@ -82,13 +82,16 @@ def create_serverless_app(job_script=None, timeout=JOB_TIMEOUT):
         return response
 
     def validated(data, playlist=False):
-        url, platform = data.get('url', ''), 'youtube' if playlist else data.get('platform', 'youtube')
+        url = data.get('url', '')
+        platform = platform_for(url)
+        if playlist and platform not in ('youtube', 'facebook'):
+            raise HTTPException(400, 'Invalid playlist URL.')
         try:
-            valid = isinstance(url, str) and len(url) <= 4096 and valid_url(url, platform) and urlparse(url).port in (None, 80, 443)
+            valid = isinstance(url, str) and len(url) <= 4096 and valid_url(url, platform, hosted=True) and urlparse(url).port in (None, 80, 443)
         except ValueError:
             valid = False
         if not valid:
-            raise HTTPException(400, 'Please enter a valid link for the selected platform.')
+            raise HTTPException(400, 'This link is not supported by the hosted service. Try Android or Windows.')
         return url.strip(), platform
 
     async def terminate(process):

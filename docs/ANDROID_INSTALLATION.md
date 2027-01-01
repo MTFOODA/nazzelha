@@ -1,10 +1,11 @@
 # Android installation and compatibility
 
 Supported package: Android 7.0 / API 24 and later on ARM64, ARMv7 and x86_64.
-The APK is universal, not a split APK. Devices below API 24 and 32-bit x86
-devices are outside this package's supported targets.
+Choose `Nazzelha-Android-arm64-v8a.apk` for an ARM64 phone or the larger
+`Nazzelha-Android.apk` for all supported architectures. Both are independently
+installable and use the same release signing identity and version code.
 
-Download `Nazzelha-Android.apk` from the project's GitHub release and open it
+Download the appropriate APK from the project's GitHub release and open it
 with Android's package installer. Allow installation for the browser/file
 manager used to open that file when Android requests it. If Play Protect offers
 a scan, follow the scan and its result. Do not disable security checks to test
@@ -14,8 +15,20 @@ An `App not installed` message does not identify its cause. The Package Manager
 error from the affected device is needed to distinguish a corrupt/incomplete
 download, insufficient storage, an incompatible version/ABI, an existing package
 in another profile, a signing mismatch, and an installer/device policy refusal.
-The APK has about 143 MB of uncompressed contents in addition to its download;
-Android may require additional space for extraction and optimization.
+Android needs additional space for native libraries, FFmpeg, Python, and
+runtime optimization. App storage also includes private data and caches.
+
+## VS Code
+
+Select **Nazzelha · Phone (small release)** and the physical phone, then run.
+This uses the project's private release signing configuration. Flutter selects
+the device ABI. Keep **Debug (hot reload)** for development on an emulator or a
+separate device. Debug builds include debugging tools and use a different key.
+Avoid switching to a debug build on a phone with important release app data.
+
+Build the signed phone package with `python tool/build_android_release.py --arm64`.
+Omit `--arm64` to produce the universal APK. The verification step checks the
+exact native architectures and the release certificate.
 
 Stable releases use the same certificate. An older debug-signed development
 build cannot be updated by the release certificate. Do not uninstall an existing

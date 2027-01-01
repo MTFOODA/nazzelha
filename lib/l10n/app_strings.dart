@@ -152,6 +152,12 @@ class AppStrings {
     'Cancel': 'إلغاء',
     'Quality': 'الجودة',
     'Audio • MP3 192 kbps': 'صوت • MP3 192 كيلوبت/ث',
+    'Enter a YouTube playlist, a Facebook page or individual reel links.':
+        'أدخل رابط قائمة يوتيوب أو صفحة فيسبوك أو روابط ريلز منفردة.',
+    'No public reel links found. Paste the individual reel links instead.':
+        'لم تظهر روابط ريلز عامة. الصق روابط الريلز منفردة.',
+    'This link is not supported by the hosted service. Try Android or Windows.':
+        'الرابط غير مدعوم على الخدمة المستضافة. جرّب تطبيق أندرويد أو ويندوز.',
     'Please enter a YouTube playlist URL containing list=.':
         'أدخل رابط بلاي ليست يوتيوب يحتوي على list=.',
     'Please enter a folder name.': 'أدخل اسم المجلد.',
@@ -179,13 +185,6 @@ class AppStrings {
 
   // Download queue
   String get appTitle => _t('Nazzelha', 'نزلها');
-  String get add => _t('Add', 'إضافة');
-  String get emptyTitle =>
-      _t('Build your download queue', 'ابدأ قائمة التحميل');
-  String get emptyBody => _t(
-      'Tap + Add to paste a link and start building your queue.',
-      'اضغط + إضافة للصق رابط والبدء في بناء قائمتك.');
-
   // Card
   String get saveAs => _t('Save as', 'حفظ باسم');
   String get optionalFilename => _t('Optional filename', 'اسم الملف (اختياري)');

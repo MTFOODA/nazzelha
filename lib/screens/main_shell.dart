@@ -22,10 +22,14 @@ class _MainShellState extends State<MainShell> {
   }
 
   int _index = 0;
-  static const _pages = [
-    NazzelhaScreen(),
-    PlaylistScreen(),
-    PlaylistHistoryScreen()
+  final _playlist = GlobalKey<PlaylistScreenState>();
+  late final _pages = [
+    NazzelhaScreen(onReview: (url) {
+      _select(1);
+      _playlist.currentState?.review(url);
+    }),
+    PlaylistScreen(key: _playlist),
+    const PlaylistHistoryScreen()
   ];
   static const _icons = [
     Icons.playlist_play_outlined,

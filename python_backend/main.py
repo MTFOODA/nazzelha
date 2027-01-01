@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Dict, Any
 
 from downloader import VideoDownloader, validate_url
-from media_core import extract_playlist, configure_auth, auth_status, repair_playlist_folder
+from media_core import platform_for, extract_playlist, configure_auth, auth_status, repair_playlist_folder
 
 
 def send_progress_event(progress: Dict[str, Any]) -> None:
@@ -60,7 +60,7 @@ def handle_get_qualities(command: Dict[str, Any]) -> Dict[str, Any]:
         Response dictionary with available qualities or error
     """
     url = command.get("url", "").strip()
-    platform = command.get("platform", "youtube").lower()
+    platform = platform_for(url)
 
     if not url:
         return {
@@ -89,7 +89,7 @@ def handle_download(command: Dict[str, Any]) -> Dict[str, Any]:
         Response dictionary with file path or error
     """
     url = command.get("url", "").strip()
-    platform = command.get("platform", "youtube").lower()
+    platform = platform_for(url)
     quality = command.get("quality", 720)
     output_path = command.get("output_path")
     mode = command.get("mode", "video")
@@ -102,6 +102,9 @@ def handle_download(command: Dict[str, Any]) -> Dict[str, Any]:
             "success": False,
             "error": "No video URL provided."
         }
+
+    if not validate_url(url, platform):
+        return {"success": False, "error": "Invalid video URL."}
 
     if not isinstance(quality, int) or quality <= 0:
         return {

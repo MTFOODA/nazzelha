@@ -119,6 +119,46 @@ void main() {
     return task;
   }
 
+  test('one fresh draft survives invalid links and resets after each approval',
+      () async {
+    final fake = FakePythonService();
+    final c = makeController(fake);
+    await c.load();
+    final first = c.draft;
+    c.updateUrl(first.id, 'file:///bad');
+    expect(await c.start(first.id), QueueErrorCodes.invalidUrl);
+    expect(c.draft, same(first));
+    expect(c.tasks, isEmpty);
+    c.updateUrl(first.id, ' https://example.org/watch?src=tiktok.com ');
+    c.updateMode(first.id, 'audio');
+    c.updateFilename(first.id, 'Episode');
+    final pending = c.start(first.id);
+    expect(c.tasks.single.platform, 'generic');
+    expect(c.tasks.single.mode, 'audio');
+    expect(c.tasks.single.filename, 'Episode');
+    expect(c.draft.url, isEmpty);
+    expect(c.draft.filename, isEmpty);
+    expect(c.draft.mode, 'video');
+    expect(c.draft.quality, 4320);
+    final second = c.draft;
+    c.updateUrl(second.id, 'https://m.facebook.com/reel/123/');
+    expect(second.platform, 'facebook');
+    await c.start(second.id);
+    await pending;
+    await pumpUntilIdle(c);
+    expect(fake.downloadedUrls, [
+      'https://example.org/watch?src=tiktok.com',
+      'https://m.facebook.com/reel/123/'
+    ]);
+    expect(c.tasks, [second, first]);
+    final restored = makeController(fake);
+    await restored.load();
+    expect(restored.tasks.length, 2);
+    expect(restored.draft.url, isEmpty);
+    c.dispose();
+    restored.dispose();
+  });
+
   test('tasks without Start are skipped by the queue', () async {
     final fake = FakePythonService();
     final c = makeController(fake);

@@ -8,7 +8,6 @@ import '../services/download_paths.dart';
 import '../services/python_service.dart';
 import '../services/queue_controller.dart';
 import '../theme/colors.dart';
-import 'custom_dropdown.dart';
 import 'app_motion.dart';
 import 'download_location_button.dart';
 import 'hosted_failure_actions.dart';
@@ -17,7 +16,8 @@ import 'hosted_failure_actions.dart';
 class DownloadTaskCard extends StatefulWidget {
   final DownloadTask task;
   final bool editable;
-  final void Function(String platform) onPlatformChanged;
+  final bool isDraft;
+  final VoidCallback? onReview;
   final void Function(String url) onUrlChanged;
   final void Function(String filename) onFilenameChanged;
   final void Function(String mode) onModeChanged;
@@ -31,7 +31,8 @@ class DownloadTaskCard extends StatefulWidget {
     super.key,
     required this.task,
     required this.editable,
-    required this.onPlatformChanged,
+    this.isDraft = false,
+    this.onReview,
     required this.onUrlChanged,
     required this.onFilenameChanged,
     required this.onModeChanged,
@@ -79,47 +80,37 @@ class _DownloadTaskCardState extends State<DownloadTaskCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
+            if (widget.isDraft)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Text(strings.isAr ? 'تحميل جديد' : 'New download',
+                    style: Theme.of(context).textTheme.titleMedium),
+              )
+            else
+              Row(children: [
                 _statusPill(task.status, statusColor, strings),
-                const Spacer(),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: Text(
+                        task.platform == 'generic'
+                            ? Uri.tryParse(task.url)?.host ?? ''
+                            : strings.platformName(task.platform),
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall)),
                 IconButton(
                   tooltip: strings.remove,
                   icon: const Icon(Icons.close, size: 20),
-                  color: isDark
-                      ? AppColors.textSecondaryDark
-                      : AppColors.textSecondaryLight,
-                  onPressed: () async => widget.onRemove(),
+                  onPressed: widget.onRemove,
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: CustomDropdown<String>(
-                    enabled: editable,
-                    value: task.platform,
-                    items: DownloadPaths.supportedPlatforms,
-                    itemLabels: DownloadPaths.supportedPlatforms
-                        .map((p) => strings.platformName(p))
-                        .toList(),
-                    onChanged: editable ? widget.onPlatformChanged : (_) {},
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _modeSelector(task.mode, editable, strings),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
+              ]),
             TextField(
               controller: _urlController,
+              autocorrect: false,
+              enableSuggestions: false,
               textDirection: TextDirection.ltr,
               enabled: editable,
               decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.link_rounded),
                 hintText: strings.pasteLink,
                 isDense: true,
               ),
@@ -127,95 +118,106 @@ class _DownloadTaskCardState extends State<DownloadTaskCard> {
               onChanged: widget.onUrlChanged,
             ),
             const SizedBox(height: 12),
-            if (task.mode == 'video') ...[
-              Row(children: [
-                Expanded(
-                    child: DropdownButtonFormField<int>(
-                        key: ValueKey(
-                            '${task.id}-${task.quality}-${task.availableQualities.join(',')}'),
-                        initialValue: task.quality,
-                        isExpanded: true,
-                        decoration: InputDecoration(
-                            labelText: strings.isAr ? 'الجودة' : 'Quality',
-                            isDense: true),
-                        items: {
-                          DownloadPaths.bestQuality,
-                          ...task.availableQualities,
-                          task.quality
-                        }
-                            .map((q) => DropdownMenuItem(
-                                value: q,
-                                child: Text(q == DownloadPaths.bestQuality
-                                    ? strings.text('Best available')
-                                    : '${q}p')))
-                            .toList(),
-                        onChanged: editable && !task.loadingQualities
-                            ? (q) {
-                                if (q != null) widget.onQualityChanged(q);
-                              }
-                            : null)),
-                const SizedBox(width: 8),
-                IconButton(
-                    tooltip: strings.isAr
-                        ? 'عرض الجودات المتاحة'
-                        : 'Find available qualities',
-                    onPressed: editable && !task.loadingQualities
-                        ? widget.onFetchQualities
-                        : null,
-                    icon: task.loadingQualities
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.refresh_rounded)),
-              ]),
-              if (task.qualityError != null)
-                Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(strings.errorMessage(task.qualityError!),
-                        style: TextStyle(
-                            color: Theme.of(context).colorScheme.error))),
+            if (widget.onReview != null)
+              SizedBox(
+                  width: double.infinity,
+                  child: AppActionButton(
+                    label: strings.isAr ? 'مراجعة الفيديوهات' : 'Review videos',
+                    icon: Icons.video_library_outlined,
+                    onPressed: widget.onReview,
+                  ))
+            else ...[
+              _modeSelector(task.mode, editable, strings),
               const SizedBox(height: 12),
-            ],
-            TextField(
-              controller: _filenameController,
-              enabled: editable,
-              decoration: InputDecoration(
-                labelText: strings.saveAs,
-                hintText: strings.optionalFilename,
-                isDense: true,
-              ),
-              onChanged: widget.onFilenameChanged,
-            ),
-            if (_errorText(task, strings) != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _errorText(task, strings)!,
-                style: GoogleFonts.poppins(
-                  fontSize: 12,
-                  color: isDark ? AppColors.errorDark : AppColors.errorLight,
-                ).copyWith(fontFamilyFallback: const ['Tajawal']),
-              ),
-            ],
-            const SizedBox(height: 12),
-            if (HostedFailureActions.matches(task.error) ||
-                HostedFailureActions.matches(task.qualityError))
-              HostedFailureActions(url: task.url),
-            _progressArea(task, isDark),
-            if (task.outputFile != null && task.status == TaskStatus.completed)
-              DownloadLocationButton(
-                  file: task.outputFile,
-                  onExpired: () => context
-                      .read<NazzelhaQueueController>()
-                      .expireWebFile(task.id),
-                  platform: task.platform,
-                  labelled: true),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(child: _startOrResume(task, strings)),
+              if (task.mode == 'video') ...[
+                Row(children: [
+                  Expanded(
+                      child: DropdownButtonFormField<int>(
+                          key: ValueKey(
+                              '${task.id}-${task.quality}-${task.availableQualities.join(',')}'),
+                          initialValue: task.quality,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                              labelText: strings.isAr ? 'الجودة' : 'Quality',
+                              isDense: true),
+                          items: {
+                            DownloadPaths.bestQuality,
+                            ...task.availableQualities,
+                            task.quality
+                          }
+                              .map((q) => DropdownMenuItem(
+                                  value: q,
+                                  child: Text(q == DownloadPaths.bestQuality
+                                      ? strings.text('Best available')
+                                      : '${q}p')))
+                              .toList(),
+                          onChanged: editable && !task.loadingQualities
+                              ? (q) {
+                                  if (q != null) widget.onQualityChanged(q);
+                                }
+                              : null)),
+                  const SizedBox(width: 8),
+                  IconButton(
+                      tooltip: strings.isAr
+                          ? 'عرض الجودات المتاحة'
+                          : 'Find available qualities',
+                      onPressed: editable && !task.loadingQualities
+                          ? widget.onFetchQualities
+                          : null,
+                      icon: task.loadingQualities
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.refresh_rounded)),
+                ]),
+                if (task.qualityError != null)
+                  Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(strings.errorMessage(task.qualityError!),
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.error))),
+                const SizedBox(height: 12),
               ],
-            ),
+              TextField(
+                controller: _filenameController,
+                enabled: editable,
+                decoration: InputDecoration(
+                  labelText: strings.optionalFilename,
+                  isDense: true,
+                ),
+                onChanged: widget.onFilenameChanged,
+              ),
+              if (_errorText(task, strings) != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _errorText(task, strings)!,
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    color: isDark ? AppColors.errorDark : AppColors.errorLight,
+                  ).copyWith(fontFamilyFallback: const ['Tajawal']),
+                ),
+              ],
+              const SizedBox(height: 12),
+              if (HostedFailureActions.matches(task.error) ||
+                  HostedFailureActions.matches(task.qualityError))
+                HostedFailureActions(url: task.url),
+              if (task.status.isActive || task.progress > 0)
+                _progressArea(task, isDark),
+              if (task.outputFile != null &&
+                  task.status == TaskStatus.completed)
+                DownloadLocationButton(
+                    file: task.outputFile,
+                    onExpired: () => context
+                        .read<NazzelhaQueueController>()
+                        .expireWebFile(task.id),
+                    platform: task.platform,
+                    labelled: true),
+              if (editable)
+                SizedBox(
+                    width: double.infinity,
+                    child: _startOrResume(task, strings)),
+            ],
           ],
         ),
       ),
@@ -238,24 +240,23 @@ class _DownloadTaskCardState extends State<DownloadTaskCard> {
 
   Widget _modeSelector(String mode, bool editable, AppStrings strings) {
     final videoSelected = mode == 'video';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _modeButton(
-          label: strings.videoMode,
-          selected: videoSelected,
-          enabled: editable,
-          onTap: () => widget.onModeChanged('video'),
-        ),
-        const SizedBox(height: 6),
-        _modeButton(
-          label: strings.audioMode,
-          selected: !videoSelected,
-          enabled: editable,
-          onTap: () => widget.onModeChanged('audio'),
-        ),
-      ],
-    );
+    return Row(children: [
+      Expanded(
+          child: _modeButton(
+        label: strings.videoMode,
+        selected: videoSelected,
+        enabled: editable,
+        onTap: () => widget.onModeChanged('video'),
+      )),
+      const SizedBox(width: 8),
+      Expanded(
+          child: _modeButton(
+        label: strings.audioMode,
+        selected: !videoSelected,
+        enabled: editable,
+        onTap: () => widget.onModeChanged('audio'),
+      )),
+    ]);
   }
 
   Widget _modeButton({
@@ -271,7 +272,7 @@ class _DownloadTaskCardState extends State<DownloadTaskCard> {
           onPressed: enabled ? onTap : null,
           style: OutlinedButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            minimumSize: const Size(0, 0),
+            minimumSize: const Size(0, 44),
             backgroundColor: selected
                 ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.12)
                 : null,

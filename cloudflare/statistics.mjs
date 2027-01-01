@@ -1,5 +1,5 @@
 const sites = new Set([
-  'https://nazzelha.mohamed-fooda-mtf.workers.dev',
+  'https://nazzelha.mtfooda.workers.dev',
   'https://nazzelha-mtfooda.vercel.app',
 ]);
 const ttl = 15 * 60;
@@ -21,7 +21,7 @@ export async function downloadCounts(db, fetcher = fetch, now = Math.floor(Date.
         if (release.draft || release.prerelease) continue;
         for (const asset of release.assets ?? []) {
           const platform = asset.name === 'Nazzelha-Windows-x64.zip' ? 'windows'
-            : asset.name === 'Nazzelha-Android.apk' ? 'android' : null;
+            : ['Nazzelha-Android.apk', 'Nazzelha-Android-arm64-v8a.apk'].includes(asset.name) ? 'android' : null;
           if (platform && Number.isSafeInteger(asset.download_count) && asset.download_count >= 0) counts[platform] += asset.download_count;
         }
       }
